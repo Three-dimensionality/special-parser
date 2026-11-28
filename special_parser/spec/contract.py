@@ -283,7 +283,13 @@ def _check_field_layout(parsed: dict[str, Any], ctx: dict[str, Any]) -> tuple[bo
         if "type" in params:
             expected_type = params["type"]
             actual_type = _node_type(node, node_params)
-            if expected_type != actual_type:
+            checksum_width_matches = (
+                node.get("kind") == "Checksum"
+                and expected_type[:1] in ("u", "i")
+                and expected_type[1:].isdigit()
+                and int(expected_type[1:]) == node_params.get("width", 0) * 8
+            )
+            if expected_type != actual_type and not checksum_width_matches:
                 valid = False
                 details.append(f"type={actual_type}，期望 {expected_type}")
     return valid, "; ".join(details) if details else f"字段 {name} 布局匹配"

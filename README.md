@@ -4,7 +4,7 @@
 
 Special Parser 是一个纯本地、确定性的样本文件解析工具。当前版本可以用 JSON `ParserSpec` 组合子描述解析结构，并按可选的功能契约 DSL 检查字段布局、值约束、校验和及字节消耗。程序运行时不访问网络、不调用 AI/LLM，也不执行规格或契约中的代码。
 
-> 当前交付到阶段 2：支持手写 ParserSpec、契约 DSL、命令行和 Windows 桌面界面。自动合成、CEGIS、解析器注册表及模式 A/B/C 尚未实现。
+> 当前交付到阶段 3：支持本地确定性样本推断、有限候选生成、Beam 搜索和 CEGIS。持久化注册表及完整 A/B/C 路由尚未实现。
 
 ![项目图标](项目图标.png)
 
@@ -41,6 +41,21 @@ python -m special_parser analyze --file sample.bin --spec spec.json --contract c
 ```
 
 输出包含解析值、命名字段、消耗/剩余字节、组合子轨迹；有契约时还包含通过、失败和无法验证的条目。加 `--require-eof` 可要求解析器消费完整文件。默认限制为 16 MiB 输入、64 层嵌套和 100,000 次解析步骤，可用 `--max-input-bytes`、`--max-depth`、`--max-iterations` 调整。
+
+阶段 3 的自动合成命令：
+
+```powershell
+python -m special_parser synth --samples-dir samples --contract contract.txt --out synthesis-output
+python -m special_parser synth --samples-dir samples --out synthesis-output --lang en --json
+```
+
+`samples` 目录中的每个文件视为一个样本。成功时生成 `parser_spec.json` 和 `synthesis_report.json`；失败时仍保留诊断报告，其中包含失败样本、谓词、轨迹片段、`suspected_subtree_path` 和建议的人工介入点。合成器只会从支持的有限参数集合中推断，不执行契约文本。当前候选推断覆盖可识别的定长记录、可打印 UTF-8 分隔文本，以及常见 1/2/4 字节长度前缀和 TLV。固定记录的字段偏移、类型、端序和 checksum 参数优先依据契约。
+
+多个样本时最后一个按文件名排序的样本作为留出样本验证；所有样本都会参与最终回归检查。截断变异只检查解析是否结构化处理，不会作为硬契约样本。
+
+### 用户界面语言
+
+桌面窗口顶部可选择“简体中文”或“English”，文件选择框、按钮、窗口标题和提示框会切换语言。CLI 人类可读输出支持 `--lang zh` 和 `--lang en`；JSON 字段保持稳定，便于自动化处理。
 
 ### Windows 桌面应用
 
@@ -113,14 +128,23 @@ if (-not (Test-Path $iscc)) { $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\I
 python -m pytest special_parser\tests -q
 ```
 
+### 自动发布
+
+仓库的 GitHub Actions 发布工作流在推送 `v*` 版本标签后运行测试、构建 Windows EXE 与安装包，并创建 GitHub Release 上传两个文件：
+
+```powershell
+git tag v0.3.0
+git push origin v0.3.0
+```
+
 ### 扩展组合子
 
 编写接受 `(ParserSpec, bytes, offset, EvalContext, path, depth)` 并返回 `ParseResult` 的处理器，使用 `@register("Kind")` 注册；将 kind 加入 `ParserSpec.SUPPORTED_KINDS`，在 `verify/executor.py` 导入模块以完成注册，并为正常输入、截断、非法参数和资源上限添加测试。处理器只解释受限参数，不执行任何输入文本。
 
 ## English
 
-Special Parser is a deterministic, local-only sample-file parser. The current stage supports hand-authored JSON ParserSpec trees, a small contract DSL, a CLI, and a Windows desktop UI. Parser inference, CEGIS, registry storage, and A/B/C routing are not implemented yet.
+Special Parser is a deterministic, local-only sample-file parser. Stage three adds bounded structural inference, finite candidate generation, beam ranking, and a CEGIS loop to the hand-authored ParserSpec, contract DSL, CLI, and Windows desktop UI. Registry persistence and full A/B/C routing remain future work.
 
-Runtime processing uses only built-in combinators. It does not call AI/LLM services, access the network, or execute specification or contract text as code. Input size, parser depth, and iteration counts are bounded.
+Run `python -m special_parser synth --samples-dir samples [--contract contract.txt] [--out synthesis-output]` to create a ParserSpec and diagnostics. The current deterministic heuristics target fixed records, printable delimited text, and common length-prefixed TLV. The GUI offers Simplified Chinese and English. Runtime processing uses only built-in combinators; it does not call AI/LLM services, access the network, or execute specification or contract text as code. Input size, parser depth, candidate count, and iteration counts are bounded.
 
 Use `python -m special_parser analyze --file sample.bin --spec spec.json [--contract contract.txt] [--json]` for the CLI, or `python -m special_parser gui` for the desktop application. See the Chinese section above for the DSL, combinator parameters, tests, and Windows packaging commands.

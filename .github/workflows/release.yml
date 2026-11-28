@@ -1,0 +1,48 @@
+name: Build and publish Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build and test dependencies
+        run: python -m pip install -r requirements-build.txt pytest
+
+      - name: Run tests
+        run: python -m pytest special_parser/tests -q
+
+      - name: Build desktop executable
+        run: python -m PyInstaller --clean --noconfirm SpecialParser.spec
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $compiler installer.iss
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Special Parser ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/SpecialParser.exe
+            installer-output/SpecialParser-Setup-0.3.0.exe
